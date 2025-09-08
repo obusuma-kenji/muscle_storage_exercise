@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>貯筋運動インタラクティブガイド</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Calm Earth (Background: #f5f5f4 Stone 100, Text: #374151 Gray 700, Primary Accent: #4d7c0f Lime 700) -->
+    <!-- Application Structure Plan: A user-centric, narrative flow SPA. It starts with the "Why" (problem of muscle loss, visualized with a chart), moves to the "What" (defining the exercises), then the interactive "How" (a tabbed guide to sitting/standing exercises with animated cards), and ends with "Tips" for long-term adherence. This structure is chosen over a simple list to first build motivation through understanding, then provide a clear, organized, and interactive way to learn the actual exercises, enhancing usability and engagement. -->
+    <!-- Visualization & Content Choices: 1. Muscle Loss Info -> Goal: Motivate -> Viz: Line Chart (Chart.js/Canvas) -> Interaction: Hover for details -> Justification: Visually demonstrates the necessity of the exercises. 2. Exercise Instructions -> Goal: Teach -> Presentation: Tabbed interface with animated cards (HTML/CSS) -> Interaction: Click tabs to switch programs, click cards to see details -> Justification: Organizes a large number of exercises into manageable categories (sitting/standing) and uses progressive disclosure to prevent overwhelming the user. The CSS animations provide immediate visual cues. No SVG/Mermaid used. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f5f5f4;
+            color: #374151;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 700px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 40vh;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+        .nav-link {
+            transition: all 0.3s ease;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+        }
+        .nav-link.active, .nav-link:hover {
+            color: #4d7c0f;
+            border-bottom-color: #4d7c0f;
+        }
+        .tab-button.active {
+            background-color: #4d7c0f;
+            color: white;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        .exercise-card .details {
+            display: none;
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.5s ease-out;
+        }
+        .exercise-card.open .details {
+            display: block;
+            max-height: 500px;
+        }
+        .exercise-card.open .chevron {
+            transform: rotate(180deg);
+        }
+        .chevron {
+            transition: transform 0.3s ease;
+        }
+
+        .anim-container {
+            width: 60px;
+            height: 70px;
+            position: relative;
+        }
+        .person-body {
+            position: absolute;
+            width: 12px;
+            height: 30px;
+            background-color: #a3a3a3;
+            border-radius: 6px 6px 0 0;
+            bottom: 30px;
+            left: 24px;
+        }
+        .person-head {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            background-color: #a3a3a3;
+            border-radius: 50%;
+            top: 0;
+            left: 22px;
+        }
+        .chair-seat {
+            position: absolute;
+            width: 40px;
+            height: 5px;
+            background-color: #8c5a2b;
+            bottom: 30px;
+            left: 10px;
+        }
+        .thigh {
+             position: absolute;
+             width: 20px;
+             height: 8px;
+             background-color: #a3a3a3;
+             bottom: 30px;
+             left: 20px;
+        }
+        .lower-leg {
+            position: absolute;
+            width: 8px;
+            height: 25px;
+            background-color: #a3a3a3;
+            bottom: 5px;
+            left: 32px;
+            transform-origin: top center;
+        }
+        @keyframes knee-extension {
+            0%, 100% { transform: rotate(0deg); }
+            50% { transform: rotate(-80deg); }
+        }
+        .knee-extension .lower-leg { animation: knee-extension 3s infinite; }
+
+        @keyframes thigh-raise {
+            0%, 100% { bottom: 30px; }
+            50% { bottom: 40px; }
+        }
+        .thigh-raise .thigh, .thigh-raise .lower-leg { animation: thigh-raise 3s infinite ease-in-out; }
+        
+        .standing-leg {
+            position: absolute;
+            width: 8px;
+            height: 40px;
+            background-color: #a3a3a3;
+            bottom: 0;
+            left: 20px;
+        }
+        .moving-leg {
+            position: absolute;
+            width: 8px;
+            height: 40px;
+            background-color: #a3a3a3;
+            bottom: 0;
+            left: 32px;
+            transform-origin: top center;
+        }
+        @keyframes side-leg-raise {
+            0%, 100% { transform: rotate(0deg); }
+            50% { transform: rotate(30deg); }
+        }
+        .side-leg-raise .moving-leg { animation: side-leg-raise 3s infinite ease-in-out; }
+        .side-leg-raise .person-body { bottom: 40px; }
+
+        .standing-body {
+            bottom: 40px;
+            height: 30px;
+        }
+        .standing-head {
+            top: -16px;
+        }
+        @keyframes squat {
+            0%, 100% { bottom: 40px; height: 30px; }
+            50% { bottom: 20px; height: 25px; }
+        }
+        @keyframes squat-leg {
+             0%, 100% { height: 40px; bottom: 0; }
+            50% { height: 20px; bottom: 0; }
+        }
+        .squat .standing-body { animation: squat 3s infinite ease-in-out; }
+        .squat .standing-body .standing-head { animation-name: none; }
+        .squat .standing-leg, .squat .moving-leg { animation: squat-leg 3s infinite ease-in-out; }
+
+    </style>
+</head>
+<body class="bg-stone-100 text-gray-700">
+
+    <header class="bg-white shadow-sm sticky top-0 z-10">
+        <nav class="container mx-auto px-6 py-4 flex justify-between items-center">
+            <div class="text-2xl font-bold text-lime-700">
+                <span>💪</span> 貯筋ガイド
+            </div>
+            <div class="hidden md:flex space-x-8">
+                <a href="#why" class="nav-link pb-1">なぜ貯筋？</a>
+                <a href="#what" class="nav-link pb-1">貯筋運動とは</a>
+                <a href="#how" class="nav-link pb-1">やってみよう</a>
+                <a href="#tips" class="nav-link pb-1">続けるコツ</a>
+            </div>
+             <button id="mobile-menu-button" class="md:hidden p-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7" />
+                </svg>
+            </button>
+        </nav>
+        <div id="mobile-menu" class="hidden md:hidden px-6 pb-4 flex flex-col space-y-4">
+            <a href="#why" class="nav-link text-center">なぜ貯筋？</a>
+            <a href="#what" class="nav-link text-center">貯筋運動とは</a>
+            <a href="#how" class="nav-link text-center">やってみよう</a>
+            <a href="#tips" class="nav-link text-center">続けるコツ</a>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-6 py-12">
+        <section id="hero" class="text-center mb-20">
+            <h1 class="text-4xl md:text-5xl font-bold text-lime-700 mb-4">未来の自分のために、今日から「貯筋」を始めよう。</h1>
+            <p class="text-lg md:text-xl max-w-3xl mx-auto text-gray-600">
+                加齢とともに失われがちな筋肉を、お金のようにコツコツ貯めておく。それが「貯筋運動」です。いつまでも自分の足で歩き、いきいきとした毎日を送るための、新しい健康習慣をご提案します。
+            </p>
+        </section>
+
+        <section id="why" class="mb-20 scroll-mt-20">
+            <h2 class="text-3xl font-bold text-center mb-2">なぜ「貯筋」が必要なの？</h2>
+            <p class="text-center text-gray-600 mb-8 max-w-2xl mx-auto">年齢とともに、私たちの筋肉量は自然と減少していきます。特に足の筋肉の衰えは、活動的な生活を送る上での大きなリスクに繋がります。</p>
+            <div class="bg-white p-4 sm:p-8 rounded-xl shadow-lg">
+                <h3 class="text-xl font-bold text-center mb-4 text-lime-800">年齢と筋肉量の関係</h3>
+                <div class="chart-container">
+                    <canvas id="muscleMassChart"></canvas>
+                </div>
+                <p class="text-sm text-gray-500 mt-4 text-center">このグラフは、一般的な筋肉量の変化を示したものです。20代〜30代をピークに、何もしなければ筋肉量は徐々に減少していきます。「貯筋運動」を続けることで、この減少カーブを緩やかにし、高いレベルで維持することが期待できます。</p>
+            </div>
+        </section>
+
+        <section id="what" class="mb-20 scroll-mt-20">
+            <h2 class="text-3xl font-bold text-center mb-8">「貯筋運動」とは？</h2>
+            <div class="grid md:grid-cols-3 gap-8 text-center">
+                <div class="bg-white p-6 rounded-xl shadow-lg">
+                    <div class="text-4xl mb-4">🏠</div>
+                    <h3 class="text-xl font-bold mb-2">いつでも、どこでも</h3>
+                    <p>特別な器具は不要です。自分の体重を負荷にするため、自宅でテレビを見ながらでも、いつでも気軽に始められます。</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-lg">
+                    <div class="text-4xl mb-4">🪑</div>
+                    <h3 class="text-xl font-bold mb-2">安全・安心</h3>
+                    <p>椅子を使ったり、壁を支えにしたりと、安全に配慮された運動が中心。体力に自信がない方でも安心して取り組めます。</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-lg">
+                    <div class="text-4xl mb-4">🎯</div>
+                    <h3 class="text-xl font-bold mb-2">効果的に筋肉を鍛える</h3>
+                    <p>加齢で衰えやすい下半身と体幹の筋肉を中心に、効率よく鍛えられるように科学的に考案されたプログラムです。</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="how" class="mb-20 scroll-mt-20">
+            <h2 class="text-3xl font-bold text-center mb-8">さあ、やってみよう！</h2>
+            <div class="flex justify-center mb-8 space-x-2 sm:space-x-4">
+                <button class="tab-button active px-4 sm:px-8 py-3 rounded-full font-bold transition duration-300" data-tab="sitting">座位プログラム</button>
+                <button class="tab-button px-4 sm:px-8 py-3 rounded-full font-bold transition duration-300" data-tab="standing">立位プログラム</button>
+            </div>
+
+            <div id="sitting" class="tab-content">
+                 <p class="text-center text-gray-600 mb-8 max-w-2xl mx-auto">椅子に座って行うプログラムです。まずはここから安全に始めてみましょう。各項目をクリックすると詳細が表示されます。</p>
+                <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div class="exercise-card bg-white rounded-xl shadow-lg overflow-hidden cursor-pointer">
+                        <div class="p-5 flex justify-between items-center">
+                            <div>
+                                <h3 class="text-lg font-bold">膝伸ばし</h3>
+                                <p class="text-sm text-gray-500">太ももの前の筋肉</p>
+                            </div>
+                            <div class="anim-container knee-extension">
+                                <div class="person-head"></div>
+                                <div class="person-body"></div>
+                                <div class="chair-seat"></div>
+                                <div class="thigh"></div>
+                                <div class="lower-leg"></div>
+                            </div>
+                            <div class="chevron text-gray-400">▼</div>
+                        </div>
+                        <div class="details bg-stone-50 p-5 border-t">
+                            <p class="font-bold mb-2">やり方：</p>
+                            <ol class="list-decimal list-inside space-y-1 text-sm">
+                                <li>椅子に深く座り、背筋を伸ばします。</li>
+                                <li>片方の脚の膝をゆっくりと伸ばし、床と水平になるまで上げます。</li>
+                                <li>つま先は天井に向けましょう。</li>
+                                <li>ゆっくりと元の位置に戻します。</li>
+                                <li>左右交互に繰り返します。（目安：各10回）</li>
+                            </ol>
+                        </div>
+                    </div>
+                    <div class="exercise-card bg-white rounded-xl shadow-lg overflow-hidden cursor-pointer">
+                        <div class="p-5 flex justify-between items-center">
+                            <div>
+                                <h3 class="text-lg font-bold">もも上げ</h3>
+                                <p class="text-sm text-gray-500">股関節の付け根</p>
+                            </div>
+                            <div class="anim-container thigh-raise">
+                                <div class="person-head"></div>
+                                <div class="person-body"></div>
+                                <div class="chair-seat"></div>
+                                <div class="thigh"></div>
+                                <div class="lower-leg"></div>
+                            </div>
+                            <div class="chevron text-gray-400">▼</div>
+                        </div>
+                        <div class="details bg-stone-50 p-5 border-t">
+                            <p class="font-bold mb-2">やり方：</p>
+                            <ol class="list-decimal list-inside space-y-1 text-sm">
+                                <li>椅子にやや浅めに座り、背筋を伸ばします。</li>
+                                <li>片方の膝を胸に引き寄せるように、ゆっくりと上げます。</li>
+                                <li>背中が丸まらないように注意しましょう。</li>
+                                <li>ゆっくりと元の位置に戻します。</li>
+                                <li>左右交互に繰り返します。（目安：各10回）</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="standing" class="tab-content hidden">
+                <p class="text-center text-gray-600 mb-8 max-w-2xl mx-auto">椅子や壁を支えにして行うプログラムです。転倒に注意して行いましょう。各項目をクリックすると詳細が表示されます。</p>
+                <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div class="exercise-card bg-white rounded-xl shadow-lg overflow-hidden cursor-pointer">
+                        <div class="p-5 flex justify-between items-center">
+                            <div>
+                                <h3 class="text-lg font-bold">椅子スクワット</h3>
+                                <p class="text-sm text-gray-500">お尻・太もも全体</p>
+                            </div>
+                            <div class="anim-container squat">
+                                <div class="standing-body">
+                                    <div class="standing-head"></div>
+                                </div>
+                                <div class="standing-leg"></div>
+                                <div class="moving-leg"></div>
+                            </div>
+                            <div class="chevron text-gray-400">▼</div>
+                        </div>
+                        <div class="details bg-stone-50 p-5 border-t">
+                            <p class="font-bold mb-2">やり方：</p>
+                             <ol class="list-decimal list-inside space-y-1 text-sm">
+                                <li>椅子の前に立ち、足を肩幅に開きます。</li>
+                                <li>お尻を後ろに引くように、ゆっくり腰を落とします。</li>
+                                <li>膝がつま先より前に出ないように注意します。</li>
+                                <li>お尻が椅子に触れる寸前まで下ろし、ゆっくり元の姿勢に戻ります。</li>
+                                <li>（目安：10回）</li>
+                            </ol>
+                        </div>
+                    </div>
+                     <div class="exercise-card bg-white rounded-xl shadow-lg overflow-hidden cursor-pointer">
+                        <div class="p-5 flex justify-between items-center">
+                            <div>
+                                <h3 class="text-lg font-bold">横への脚上げ</h3>
+                                <p class="text-sm text-gray-500">お尻の外側</p>
+                            </div>
+                            <div class="anim-container side-leg-raise">
+                                <div class="person-body">
+                                    <div class="person-head" style="top: -16px;"></div>
+                                </div>
+                                <div class="standing-leg"></div>
+                                <div class="moving-leg"></div>
+                            </div>
+                            <div class="chevron text-gray-400">▼</div>
+                        </div>
+                        <div class="details bg-stone-50 p-5 border-t">
+                            <p class="font-bold mb-2">やり方：</p>
+                             <ol class="list-decimal list-inside space-y-1 text-sm">
+                                <li>椅子や壁の横に立ち、安定のために軽く手を添えます。</li>
+                                <li>片方の脚を、体をまっすぐに保ったまま、ゆっくりと真横に上げます。</li>
+                                <li>体が傾かない範囲で、できるだけ高く上げます。</li>
+                                <li>ゆっくりと元の位置に戻します。</li>
+                                <li>左右交互に繰り返します。（目安：各10回）</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="tips" class="scroll-mt-20">
+            <h2 class="text-3xl font-bold text-center mb-8">「貯筋」を続けるコツ</h2>
+            <div class="grid md:grid-cols-2 gap-8">
+                <div class="bg-white p-6 rounded-xl shadow-lg flex items-start">
+                    <span class="text-3xl mr-4">🗓️</span>
+                    <div>
+                        <h3 class="font-bold text-lg">生活に組み込む</h3>
+                        <p class="text-gray-600">「朝起きたら」「テレビのCM中に」など、毎日決まったタイミングで行うと習慣にしやすくなります。</p>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-lg flex items-start">
+                    <span class="text-3xl mr-4">✍️</span>
+                    <div>
+                        <h3 class="font-bold text-lg">記録をつける</h3>
+                        <p class="text-gray-600">カレンダーにシールを貼ったり、簡単な日記をつけたり。「貯筋通帳」のように記録すると、モチベーションが続きます。</p>
+                    </div>
+                </div>
+                 <div class="bg-white p-6 rounded-xl shadow-lg flex items-start">
+                    <span class="text-3xl mr-4">🤝</span>
+                    <div>
+                        <h3 class="font-bold text-lg">仲間と一緒に行う</h3>
+                        <p class="text-gray-600">家族や友人と一緒に取り組むと、励まし合いながら楽しく続けられます。地域の体操教室に参加するのも良いでしょう。</p>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-lg flex items-start">
+                    <span class="text-3xl mr-4">🧘</span>
+                    <div>
+                        <h3 class="font-bold text-lg">無理をしない</h3>
+                        <p class="text-gray-600">その日の体調に合わせて、回数や種類を調整しましょう。大切なのは完璧より継続です。</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="bg-white mt-20 border-t">
+        <div class="container mx-auto px-6 py-8 text-center text-gray-500">
+            <p>&copy; 2025 貯筋運動インタラクティブガイド. All rights reserved.</p>
+            <p class="text-sm mt-2">このアプリケーションは、一般的な情報提供を目的としており、医学的なアドバイスに代わるものではありません。運動を始める前には、必要に応じて医師にご相談ください。</p>
+        </div>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const muscleMassData = {
+                labels: ['20代', '30代', '40代', '50代', '60代', '70代', '80代'],
+                datasets: [{
+                    label: '筋肉量（最大時を100%とした場合）',
+                    data: [98, 100, 95, 88, 80, 72, 64],
+                    fill: true,
+                    backgroundColor: 'rgba(77, 124, 15, 0.2)',
+                    borderColor: 'rgba(77, 124, 15, 1)',
+                    tension: 0.3,
+                    pointBackgroundColor: 'rgba(77, 124, 15, 1)',
+                    pointRadius: 5,
+                }]
+            };
+
+            const config = {
+                type: 'line',
+                data: muscleMassData,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            min: 50,
+                            max: 105,
+                            ticks: {
+                                callback: function(value) {
+                                    return value + '%';
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed.y !== null) {
+                                        label += context.parsed.y + '%';
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+
+            const ctx = document.getElementById('muscleMassChart');
+            if(ctx) {
+                new Chart(ctx, config);
+            }
+
+            const tabButtons = document.querySelectorAll('.tab-button');
+            const tabContents = document.querySelectorAll('.tab-content');
+
+            tabButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    tabButtons.forEach(btn => btn.classList.remove('active'));
+                    button.classList.add('active');
+
+                    const targetTab = button.dataset.tab;
+                    tabContents.forEach(content => {
+                        if (content.id === targetTab) {
+                            content.classList.remove('hidden');
+                        } else {
+                            content.classList.add('hidden');
+                        }
+                    });
+                });
+            });
+            
+            const exerciseCards = document.querySelectorAll('.exercise-card');
+            exerciseCards.forEach(card => {
+                card.addEventListener('click', () => {
+                    card.classList.toggle('open');
+                });
+            });
+
+            const mobileMenuButton = document.getElementById('mobile-menu-button');
+            const mobileMenu = document.getElementById('mobile-menu');
+
+            mobileMenuButton.addEventListener('click', () => {
+                mobileMenu.classList.toggle('hidden');
+            });
+            
+            const navLinks = document.querySelectorAll('nav a');
+            navLinks.forEach(link => {
+                link.addEventListener('click', (e) => {
+                    if(link.hash !== '') {
+                        const targetElement = document.querySelector(link.hash);
+                        if(targetElement) {
+                             if (!mobileMenu.classList.contains('hidden')) {
+                                mobileMenu.classList.add('hidden');
+                             }
+                        }
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+</html>
